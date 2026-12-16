@@ -10,20 +10,6 @@ body,
   height: 100%;
 }
 
-/* iPhone home-screen app (class and sizes set in main.tsx): the app and full-screen layers
-   reach down to the bottom edge of the screen. */
-html.ios-app #root {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: var(--app-h);
-}
-html.ios-app .fixed.inset-0 {
-  bottom: auto;
-  height: var(--app-h);
-}
-
 body {
   margin: 0;
   background: #0f172a;

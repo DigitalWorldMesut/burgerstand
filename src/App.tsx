@@ -4,6 +4,7 @@ import {
   Burger, Data, Order, GROUPS, TOPPINGS,
   describe, emptyDraft, lines, load, normalize, nowTime, save,
 } from './store';
+import { screenInfo } from './screen';
 
 type Tab = 'neu' | 'liste';
 type Confirm = { kind: 'del'; no: number } | { kind: 'reset' } | null;
@@ -172,9 +173,9 @@ export default function App() {
   const savedOrder = saved == null ? null : orders.find((o) => o.no === saved) ?? null;
 
   return (
-    <div className="h-full flex flex-col max-w-lg mx-auto relative">
+    <div className="h-screen h-svh flex flex-col max-w-lg mx-auto relative">
       {/* Header */}
-      <header className="shrink-0 border-b border-slate-800" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+      <header className="shrink-0 border-b border-slate-800" style={{ paddingTop: 'var(--safe-top, env(safe-area-inset-top))' }}>
         <div className="min-h-[52px] px-4 py-1.5 flex items-center justify-between gap-3">
           <h1 className="text-xl font-bold leading-tight min-w-0 break-words">
             {tab === 'liste' ? 'Bestellungen' : editing != null ? `Bestellung #${editing} ändern` : 'Neue Bestellung'}
@@ -425,6 +426,8 @@ export default function App() {
             >
               Neuer Tag – alles löschen
             </button>
+            {/* Temporary: screen values for checking the iPhone app from a screenshot */}
+            <p className="text-[13px] text-slate-500 text-center break-words">{screenInfo()}</p>
           </div>
         </main>
       )}
@@ -432,7 +435,7 @@ export default function App() {
       {/* Tab bar */}
       <nav
         className="shrink-0 grid grid-cols-2 bg-[#0b1222] border-t border-slate-800"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        style={{ paddingBottom: 'var(--safe-bottom, env(safe-area-inset-bottom))' }}
       >
         {(
           [
@@ -459,7 +462,7 @@ export default function App() {
         <div
           key={toast.id}
           className="anim-slide-in-up fixed left-3 right-3 z-30 mx-auto max-w-[calc(32rem-24px)] min-h-[52px] pl-4 pr-1.5 py-1.5 rounded-2xl bg-slate-100 text-slate-900 flex items-center justify-between gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
-          style={{ bottom: `calc(${tab === 'neu' ? 164 : 80}px + env(safe-area-inset-bottom) - var(--app-gap, 0px))` }}
+          style={{ bottom: `calc(${tab === 'neu' ? 164 : 80}px + var(--safe-bottom, env(safe-area-inset-bottom)))` }}
           role="status"
         >
           <span className="text-[15px] font-semibold">{toast.text}</span>
@@ -482,7 +485,7 @@ export default function App() {
         <div className="anim-fade-in fixed inset-0 z-40 bg-[#052e16] overflow-y-auto">
           <div
             className="min-h-full max-w-lg mx-auto px-6 py-8 flex flex-col items-center justify-center gap-3.5 text-center"
-            style={{ paddingTop: 'max(32px, env(safe-area-inset-top))', paddingBottom: 'max(32px, env(safe-area-inset-bottom))' }}
+            style={{ paddingTop: 'max(32px, var(--safe-top, env(safe-area-inset-top)))', paddingBottom: 'max(32px, var(--safe-bottom, env(safe-area-inset-bottom)))' }}
           >
             <div className="anim-bounce-once w-16 h-16 rounded-full bg-green-500 flex items-center justify-center">
               <Check className="w-9 h-9 text-white" strokeWidth={3} />
@@ -533,7 +536,7 @@ export default function App() {
           <div className="anim-fade-in modal-backdrop absolute inset-0 bg-black/70" onClick={() => setCartItem(null)} />
           <div
             className="anim-slide-up relative w-full max-w-lg mx-auto bg-slate-800 border-t border-slate-700 rounded-t-3xl px-4 pt-5 flex flex-col gap-3"
-            style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
+            style={{ paddingBottom: 'max(24px, var(--safe-bottom, env(safe-area-inset-bottom)))' }}
             role="dialog"
             aria-modal="true"
           >
@@ -563,7 +566,7 @@ export default function App() {
           <div className="anim-fade-in modal-backdrop absolute inset-0 bg-black/70" onClick={() => setConfirm(null)} />
           <div
             className="anim-slide-up relative w-full max-w-lg mx-auto bg-slate-800 border-t border-slate-700 rounded-t-3xl px-4 pt-5 flex flex-col gap-3"
-            style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
+            style={{ paddingBottom: 'max(24px, var(--safe-bottom, env(safe-area-inset-bottom)))' }}
             role="dialog"
             aria-modal="true"
           >
