@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, List, PlusCircle, ShoppingCart } from 'lucide-react';
 import {
   Burger, Data, Order, GROUPS, TOPPINGS,
-  describe, emptyDraft, lines, load, normalize, nowTime, save,
+  emptyDraft, lines, load, normalize, nowTime, save,
 } from './store';
 import { screenInfo } from './screen';
 
@@ -23,9 +23,10 @@ export default function App() {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [highlight, setHighlight] = useState<number | null>(null);
   const [storageOk, setStorageOk] = useState(true);
-  const [added, setAdded] = useState(0); // time of the last "Hinzufügen": the button briefly confirms it
+  const [flash, setFlash] = useState<{ id: number; text: string } | null>(null); // short confirmation on the button
   const [nudge, setNudge] = useState(0); // time of a save attempt without "Hinzufügen": the button shakes
-  const [cartItem, setCartItem] = useState<number | null>(null); // burger from the cart shown in the sheet
+  // Burger from the cart shown in the tiles: `src` is the cart entry it was opened from, `b` the toppings shown
+  const [open, setOpen] = useState<{ i: number; src: Burger; b: Burger } | null>(null);
 
   // Every change is written to the phone at once
   useEffect(() => {
@@ -39,10 +40,10 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
-    if (!added) return;
-    const t = setTimeout(() => setAdded(0), 1200);
+    if (!flash) return;
+    const t = setTimeout(() => setFlash(null), 1200);
     return () => clearTimeout(t);
-  }, [added]);
+  }, [flash]);
 
   useEffect(() => {
     if (highlight == null) return;
@@ -53,9 +54,13 @@ export default function App() {
   const { draft, orders, nextNo } = data;
   const cur = draft.current;
   const cart = draft.cart;
-  // Saving needs at least one burger in the cart and nothing chosen that was not added yet
-  const canSave = cart.length > 0 && cur.length === 0;
-  const allSel = cur.length === TOPPINGS.length;
+  // An opened burger is only valid while its cart entry is unchanged (saving, removing etc. close it)
+  const opened = open && cart[open.i] === open.src ? open : null;
+  const shown = opened ? opened.b : cur; // the burger the tiles show
+  const openChanged = !!opened && opened.b.join() !== normalize(opened.src).join();
+  // Saving needs at least one burger in the cart and nothing chosen that was not added or taken over yet
+  const canSave = cart.length > 0 && cur.length === 0 && !openChanged;
+  const allSel = shown.length === TOPPINGS.length;
   const openOrders = orders.filter((o) => !o.done);
   const doneOrders = orders.filter((o) => o.done).slice().reverse();
   const editing = draft.editing;
@@ -64,17 +69,28 @@ export default function App() {
 
   const setCurrent = (b: Burger) => setData((d) => ({ ...d, draft: { ...d.draft, current: normalize(b) } }));
 
-  const toggle = (id: string) => setCurrent(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
-  const toggleAll = () => setCurrent(allSel ? [] : TOPPINGS.map((t) => t.id));
+  const setShown = (b: Burger) => (opened ? setOpen({ ...opened, b: normalize(b) }) : setCurrent(b));
+  const toggle = (id: string) => setShown(shown.includes(id) ? shown.filter((x) => x !== id) : [...shown, id]);
+  const toggleAll = () => setShown(allSel ? [] : TOPPINGS.map((t) => t.id));
 
-  const addToCart = () => {
+  // Tap a cart number: its burger appears in the tiles; tap it again to go back to the new burger
+  const openBurger = (i: number) => setOpen(opened?.i === i ? null : { i, src: cart[i], b: [...cart[i]] });
+
+  // The white button: adds the new burger, or takes over the changes of an opened one
+  const commit = () => {
+    if (opened) {
+      setData((d) => ({ ...d, draft: { ...d.draft, cart: d.draft.cart.map((x, j) => (j === opened.i ? opened.b : x)) } }));
+      setOpen(null);
+      setFlash({ id: Date.now(), text: 'Übernommen' });
+      return;
+    }
     setData((d) => ({ ...d, draft: { ...d.draft, cart: [...d.draft.cart, normalize(d.draft.current)], current: [] } }));
-    setAdded(Date.now());
+    setFlash({ id: Date.now(), text: 'Hinzugefügt' });
   };
 
   const removeFromCart = (i: number) => {
     const gone = cart[i];
-    setCartItem(null);
+    setOpen(null);
     if (!gone) return;
     setData((d) => ({ ...d, draft: { ...d.draft, cart: d.draft.cart.filter((_, j) => j !== i) } }));
     showToast(`Burger ${i + 1} entfernt`, () =>
@@ -87,9 +103,15 @@ export default function App() {
   const saveOrder = () => {
     if (!canSave) {
       setNudge(Date.now());
-      showToast('Erst „Hinzufügen“ drücken');
+      if (opened && openChanged) {
+        showToast(`Erst „Burger ${opened.i + 1} übernehmen“ drücken`);
+      } else {
+        setOpen(null);
+        showToast('Erst „Hinzufügen“ drücken');
+      }
       return;
     }
+    setOpen(null);
     const burgers = cart.map(normalize);
     const note = draft.note.trim();
     if (editing != null) {
@@ -208,22 +230,38 @@ export default function App() {
           <main className="flex-1 min-h-0 overflow-y-auto">
             <div key="neu" className="anim-fade-in p-3 flex flex-col gap-2.5">
               <section className="bg-slate-800 border border-slate-700 rounded-2xl p-3 flex flex-col gap-2.5">
-                {/* Cart: one number per added burger; tap a number to see or remove that burger */}
-                <div className="flex flex-wrap items-center gap-1.5 min-h-[44px]">
-                  <h2 className="text-[17px] font-bold mr-0.5">Warenkorb</h2>
-                  {cart.length === 0 ? (
-                    <span className="text-[15px] text-slate-400">noch leer</span>
-                  ) : (
-                    cart.map((_, j) => (
-                      <button
-                        key={j}
-                        onClick={() => setCartItem(j)}
-                        aria-label={`Burger ${j + 1} ansehen`}
-                        className="anim-pop-in press w-11 h-11 rounded-xl border-2 bg-green-600/20 border-green-500 text-green-400 text-[17px] font-bold tabular-nums"
-                      >
-                        {j + 1}
-                      </button>
-                    ))
+                {/* Cart: one number per added burger; tap a number to show that burger in the tiles */}
+                <div className="flex items-start justify-between gap-2 min-h-[44px]">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0 min-h-[44px]">
+                    <h2 className="text-[17px] font-bold mr-0.5">Warenkorb</h2>
+                    {cart.length === 0 ? (
+                      <span className="text-[15px] text-slate-400">noch leer</span>
+                    ) : (
+                      cart.map((_, j) => (
+                        <button
+                          key={j}
+                          onClick={() => openBurger(j)}
+                          aria-pressed={opened?.i === j}
+                          aria-label={`Burger ${j + 1}`}
+                          className={cn(
+                            'anim-pop-in press w-11 h-11 rounded-xl border-2 text-[17px] font-bold tabular-nums',
+                            opened?.i === j
+                              ? 'bg-green-500 border-green-500 text-slate-900'
+                              : 'bg-green-600/20 border-green-500 text-green-400',
+                          )}
+                        >
+                          {j + 1}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  {opened && (
+                    <button
+                      onClick={() => removeFromCart(opened.i)}
+                      className="press shrink-0 min-h-[44px] px-3 rounded-xl border border-red-900 text-red-400 text-sm font-semibold"
+                    >
+                      Entfernen
+                    </button>
                   )}
                 </div>
                 <button
@@ -242,7 +280,7 @@ export default function App() {
                     <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{g}</h3>
                     <div className="grid grid-cols-2 gap-2">
                       {TOPPINGS.filter((t) => t.group === g).map((t) => {
-                        const sel = cur.includes(t.id);
+                        const sel = shown.includes(t.id);
                         return (
                           <button
                             key={t.id}
@@ -269,16 +307,20 @@ export default function App() {
               </section>
               <button
                 key={nudge}
-                onClick={addToCart}
+                onClick={commit}
                 className={cn(
                   'press min-h-[52px] rounded-2xl text-[17px] font-bold flex items-center justify-center gap-2',
                   nudge ? 'anim-shake' : '',
-                  added ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-900',
+                  flash ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-900',
                 )}
               >
-                {added ? (
+                {flash ? (
                   <>
-                    <Check className="w-5 h-5" strokeWidth={3} /> Hinzugefügt
+                    <Check className="w-5 h-5" strokeWidth={3} /> {flash.text}
+                  </>
+                ) : opened ? (
+                  <>
+                    <Check className="w-5 h-5" strokeWidth={3} /> Burger {opened.i + 1} übernehmen
                   </>
                 ) : (
                   <>
@@ -524,36 +566,6 @@ export default function App() {
                 className="press h-[52px] rounded-2xl border border-green-300 text-green-100 text-base font-semibold"
               >
                 Zur Liste
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Burger from the cart */}
-      {cartItem != null && cart[cartItem] && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end">
-          <div className="anim-fade-in modal-backdrop absolute inset-0 bg-black/70" onClick={() => setCartItem(null)} />
-          <div
-            className="anim-slide-up relative w-full max-w-lg mx-auto bg-slate-800 border-t border-slate-700 rounded-t-3xl px-4 pt-5 flex flex-col gap-3"
-            style={{ paddingBottom: 'max(24px, var(--safe-bottom, env(safe-area-inset-bottom)))' }}
-            role="dialog"
-            aria-modal="true"
-          >
-            <h2 className="text-xl font-bold">Burger {cartItem + 1}</h2>
-            <p className="text-[17px] leading-relaxed text-slate-200">{describe(cart[cartItem])}</p>
-            <div className="grid grid-cols-2 gap-2 mt-1">
-              <button
-                onClick={() => setCartItem(null)}
-                className="press min-h-[52px] rounded-2xl border border-slate-600 text-slate-200 text-base font-semibold"
-              >
-                Schließen
-              </button>
-              <button
-                onClick={() => removeFromCart(cartItem)}
-                className="press min-h-[52px] rounded-2xl bg-red-700 text-white text-base font-bold"
-              >
-                Entfernen
               </button>
             </div>
           </div>
