@@ -1,0 +1,563 @@
+import { useEffect, useState } from 'react';
+import { Check, List, PlusCircle, X } from 'lucide-react';
+import {
+  Burger, Data, Order, GROUPS, TOPPINGS,
+  describe, emptyDraft, lines, load, normalize, nowTime, save,
+} from './store';
+
+type Tab = 'neu' | 'liste';
+type Confirm = { kind: 'del'; no: number } | { kind: 'reset' } | null;
+interface Toast { id: number; text: string; undo?: () => void }
+
+function cn(...parts: (string | false | null | undefined)[]) {
+  return parts.filter(Boolean).join(' ');
+}
+
+export default function App() {
+  const [data, setData] = useState<Data>(load);
+  const [tab, setTab] = useState<Tab>('neu');
+  const [listTab, setListTab] = useState<'offen' | 'erledigt'>('offen');
+  const [saved, setSaved] = useState<number | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const [highlight, setHighlight] = useState<number | null>(null);
+  const [storageOk, setStorageOk] = useState(true);
+
+  // Every change is written to the phone at once
+  useEffect(() => {
+    setStorageOk(save(data));
+  }, [data]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    if (highlight == null) return;
+    const t = setTimeout(() => setHighlight(null), 1700);
+    return () => clearTimeout(t);
+  }, [highlight]);
+
+  const { draft, orders, nextNo } = data;
+  const active = Math.min(draft.active, draft.burgers.length - 1);
+  const cur = draft.burgers[active] ?? [];
+  const allSel = cur.length === TOPPINGS.length;
+  const openOrders = orders.filter((o) => !o.done);
+  const doneOrders = orders.filter((o) => o.done).slice().reverse();
+  const editing = draft.editing;
+
+  const showToast = (text: string, undo?: () => void) => setToast({ id: Date.now(), text, undo });
+
+  const setCurrent = (b: Burger) =>
+    setData((d) => ({
+      ...d,
+      draft: { ...d.draft, burgers: d.draft.burgers.map((x, i) => (i === active ? normalize(b) : x)) },
+    }));
+
+  const toggle = (id: string) => setCurrent(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+  const toggleAll = () => setCurrent(allSel ? [] : TOPPINGS.map((t) => t.id));
+
+  const addBurger = (copy: boolean) =>
+    setData((d) => ({
+      ...d,
+      draft: { ...d.draft, burgers: [...d.draft.burgers, copy ? [...cur] : []], active: d.draft.burgers.length },
+    }));
+
+  const removeBurger = (i: number) =>
+    setData((d) => {
+      const burgers = d.draft.burgers.filter((_, j) => j !== i);
+      const a = active > i ? active - 1 : active;
+      return { ...d, draft: { ...d.draft, burgers, active: Math.max(0, Math.min(a, burgers.length - 1)) } };
+    });
+
+  const openBurger = (i: number) => setData((d) => ({ ...d, draft: { ...d.draft, active: i } }));
+
+  const setNote = (note: string) => setData((d) => ({ ...d, draft: { ...d.draft, note } }));
+
+  const saveOrder = () => {
+    const burgers = draft.burgers.map(normalize);
+    const note = draft.note.trim();
+    if (editing != null) {
+      setData((d) => ({
+        ...d,
+        orders: d.orders.map((o) => (o.no === editing ? { ...o, burgers, note } : o)),
+        draft: emptyDraft(),
+      }));
+      setTab('liste');
+      setListTab('offen');
+      setHighlight(editing);
+      showToast(`#${editing} geändert`);
+      return;
+    }
+    const no = nextNo;
+    setData((d) => ({
+      orders: [...d.orders, { no, time: nowTime(), burgers, note, done: false }],
+      nextNo: no + 1,
+      draft: emptyDraft(),
+    }));
+    setToast(null);
+    setSaved(no);
+  };
+
+  const cancelEdit = () => {
+    setData((d) => ({ ...d, draft: emptyDraft() }));
+    setTab('liste');
+  };
+
+  const setDone = (no: number, done: boolean) =>
+    setData((d) => ({
+      ...d,
+      orders: d.orders.map((o) => (o.no === no ? { ...o, done, doneAt: done ? nowTime() : undefined } : o)),
+    }));
+
+  const markDone = (no: number) => {
+    setDone(no, true);
+    showToast(`#${no} ist fertig`, () => {
+      setDone(no, false);
+      setHighlight(no);
+    });
+  };
+
+  const bringBack = (no: number) => {
+    setDone(no, false);
+    setListTab('offen');
+    setHighlight(no);
+  };
+
+  const editOrder = (o: Order) => {
+    setData((d) => ({
+      ...d,
+      draft: { burgers: o.burgers.map((b) => [...b]), active: o.burgers.length - 1, note: o.note, editing: o.no },
+    }));
+    setToast(null);
+    setTab('neu');
+  };
+
+  const deleteOrder = (no: number) => {
+    const gone = orders.find((o) => o.no === no);
+    setConfirm(null);
+    if (!gone) return;
+    setData((d) => ({
+      ...d,
+      orders: d.orders.filter((o) => o.no !== no),
+      draft: d.draft.editing === no ? emptyDraft() : d.draft,
+    }));
+    showToast(`#${no} gelöscht`, () =>
+      setData((d) => ({ ...d, orders: [...d.orders, gone].sort((a, b) => a.no - b.no) })),
+    );
+  };
+
+  const resetDay = () => {
+    const before = data;
+    setConfirm(null);
+    setData({ orders: [], nextNo: 1, draft: emptyDraft() });
+    setListTab('offen');
+    showToast('Neuer Tag: es geht los mit #1', () => setData(before));
+  };
+
+  const savedOrder = saved == null ? null : orders.find((o) => o.no === saved) ?? null;
+
+  return (
+    <div className="h-full flex flex-col max-w-lg mx-auto relative">
+      {/* Header */}
+      <header className="shrink-0 border-b border-slate-800" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        <div className="min-h-[60px] px-4 py-2 flex items-center justify-between gap-3">
+          <h1 className="text-xl font-bold leading-tight min-w-0 break-words">
+            {tab === 'liste' ? 'Bestellungen' : editing != null ? `Bestellung #${editing} ändern` : 'Neue Bestellung'}
+          </h1>
+          {tab === 'neu' && editing == null && (
+            <span className="shrink-0 text-sm text-slate-300 border border-slate-700 rounded-full px-3 py-1.5 whitespace-nowrap">
+              nächste Nr. <b className="text-green-400 tabular-nums">#{nextNo}</b>
+            </span>
+          )}
+          {tab === 'neu' && editing != null && (
+            <button
+              onClick={cancelEdit}
+              className="press shrink-0 min-h-[44px] px-3.5 rounded-xl border border-slate-600 text-slate-200 text-[15px] font-semibold"
+            >
+              Abbrechen
+            </button>
+          )}
+        </div>
+      </header>
+
+      {!storageOk && (
+        <div className="shrink-0 mx-4 mt-3 rounded-xl border border-red-500/60 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+          Speichern auf dem Handy klappt gerade nicht. Bitte nicht im privaten Modus öffnen.
+        </div>
+      )}
+
+      {/* New order */}
+      {tab === 'neu' && (
+        <>
+          <main className="flex-1 min-h-0 overflow-y-auto">
+            <div key="neu" className="anim-fade-in p-4 flex flex-col gap-3">
+              {draft.burgers.map((b, i) =>
+                i === active ? (
+                  <section
+                    key={`active-${i}`}
+                    className="anim-fade-in-scale bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3"
+                  >
+                    <div className="flex items-center justify-between gap-2 min-h-[28px]">
+                      <h2 className="text-[17px] font-bold">Burger {i + 1}</h2>
+                      {draft.burgers.length > 1 && (
+                        <button
+                          onClick={() => removeBurger(i)}
+                          className="press min-h-[44px] px-3 rounded-xl border border-red-900 text-red-400 text-sm font-semibold"
+                        >
+                          Burger entfernen
+                        </button>
+                      )}
+                    </div>
+                    <button
+                      onClick={toggleAll}
+                      className={cn(
+                        'press w-full min-h-[48px] rounded-xl font-semibold text-[15px] border-2',
+                        allSel
+                          ? 'bg-red-600/20 border-red-500 text-red-400'
+                          : 'bg-green-600/20 border-green-500 text-green-400',
+                      )}
+                    >
+                      {allSel ? '✕ Alle entfernen' : '✓ Alle hinzufügen'}
+                    </button>
+                    {GROUPS.map((g) => (
+                      <div key={g} className="flex flex-col gap-2">
+                        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{g}</h3>
+                        <div className="grid grid-cols-2 gap-2">
+                          {TOPPINGS.filter((t) => t.group === g).map((t) => {
+                            const sel = b.includes(t.id);
+                            return (
+                              <button
+                                key={t.id}
+                                onClick={() => toggle(t.id)}
+                                aria-pressed={sel}
+                                className={cn(
+                                  'press-tile relative min-h-[76px] p-2.5 rounded-xl border-2 flex flex-col items-center justify-center gap-1',
+                                  sel ? 'bg-green-600/20 border-green-500' : 'bg-slate-700/60 border-slate-600',
+                                )}
+                              >
+                                <span className="text-[28px] leading-none" aria-hidden="true">{t.icon}</span>
+                                <span className="text-[15px] font-semibold leading-tight text-center hyphens-auto break-words max-w-full">{t.name}</span>
+                                {sel && (
+                                  <span className="anim-badge-pop absolute top-1.5 right-1.5 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
+                                    <Check className="w-3 h-3 text-white" strokeWidth={3.5} />
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </section>
+                ) : (
+                  <div key={`row-${i}`} className="flex gap-2">
+                    <button
+                      onClick={() => openBurger(i)}
+                      className="press flex-1 min-w-0 min-h-[56px] px-3.5 py-2 rounded-2xl border border-slate-700 bg-slate-800 text-left flex flex-col gap-0.5"
+                    >
+                      <span className="text-[13px] text-slate-400">Burger {i + 1} · antippen zum Ändern</span>
+                      <span className="text-[15px] font-semibold">{describe(b)}</span>
+                    </button>
+                    <button
+                      onClick={() => removeBurger(i)}
+                      aria-label={`Burger ${i + 1} entfernen`}
+                      className="press w-14 shrink-0 rounded-2xl border border-red-900 text-red-400 flex items-center justify-center"
+                    >
+                      <X className="w-5 h-5" strokeWidth={2.4} />
+                    </button>
+                  </div>
+                ),
+              )}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => addBurger(false)}
+                  className="press min-h-[52px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
+                >
+                  + Weiterer Burger
+                </button>
+                <button
+                  onClick={() => addBurger(true)}
+                  className="press min-h-[52px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
+                >
+                  Gleicher nochmal
+                </button>
+              </div>
+              <label className="flex flex-col gap-1.5 text-sm text-slate-300">
+                Notiz (optional)
+                <input
+                  value={draft.note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="z. B. roter Pulli"
+                  enterKeyHint="done"
+                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                  className="min-h-[48px] px-3.5 rounded-xl border border-slate-600 bg-slate-800 text-white text-base placeholder:text-slate-500 outline-none focus:border-green-500"
+                />
+              </label>
+            </div>
+          </main>
+          <div className="shrink-0 px-4 py-3 border-t border-slate-800 bg-slate-900">
+            <button
+              onClick={saveOrder}
+              className="press w-full h-[60px] rounded-2xl bg-green-600 hover:bg-green-700 text-white text-xl font-bold"
+            >
+              {editing != null ? 'Änderung speichern' : 'Speichern'} · {draft.burgers.length} Burger
+            </button>
+          </div>
+        </>
+      )}
+
+      {/* List */}
+      {tab === 'liste' && (
+        <main className="flex-1 min-h-0 overflow-y-auto">
+          <div key="liste" className="anim-fade-in p-4 flex flex-col gap-3">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-800 border border-slate-700 rounded-2xl">
+              {(['offen', 'erledigt'] as const).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => setListTab(k)}
+                  className={cn(
+                    'press min-h-[44px] rounded-xl text-[15px] font-semibold',
+                    listTab === k ? 'bg-slate-700 text-white' : 'text-slate-400',
+                  )}
+                >
+                  {k === 'offen' ? `Offen (${openOrders.length})` : `Erledigt (${doneOrders.length})`}
+                </button>
+              ))}
+            </div>
+
+            {listTab === 'offen' &&
+              (openOrders.length === 0 ? (
+                <p className="py-8 px-4 text-center text-base text-slate-400 border border-dashed border-slate-700 rounded-2xl">
+                  Keine offenen Bestellungen.
+                </p>
+              ) : (
+                openOrders.map((o) => (
+                  <article
+                    key={o.no}
+                    className={cn(
+                      'anim-card-enter bg-slate-800 border border-slate-700 rounded-2xl px-4 pt-3.5 pb-4 flex flex-col gap-2.5',
+                      highlight === o.no && 'anim-highlight',
+                    )}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[44px] font-extrabold leading-none tracking-tight tabular-nums">#{o.no}</span>
+                      <span className="text-sm text-slate-400 whitespace-nowrap">
+                        {o.time} · {o.burgers.length} Burger
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      {lines(o.burgers).map((l) => (
+                        <p key={l.text} className="text-base leading-snug">
+                          <b className="text-green-400">{l.qty}</b> {l.text}
+                        </p>
+                      ))}
+                    </div>
+                    {o.note && (
+                      <p className="text-[15px] text-amber-300 bg-amber-300/10 border border-amber-300/35 rounded-xl px-2.5 py-2 break-words">
+                        Notiz: {o.note}
+                      </p>
+                    )}
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => markDone(o.no)}
+                        className="press flex-1 min-w-0 min-h-[52px] rounded-2xl bg-green-600 hover:bg-green-700 text-white text-lg font-bold flex items-center justify-center gap-2"
+                      >
+                        <Check className="w-5 h-5 shrink-0 max-[359px]:hidden" strokeWidth={3} />
+                        Fertig
+                      </button>
+                      <button
+                        onClick={() => editOrder(o)}
+                        className="press shrink-0 min-h-[52px] px-3 rounded-2xl border border-slate-600 text-slate-200 text-[15px] font-semibold"
+                      >
+                        Ändern
+                      </button>
+                      <button
+                        onClick={() => setConfirm({ kind: 'del', no: o.no })}
+                        className="press shrink-0 min-h-[52px] px-3 rounded-2xl border border-red-900 text-red-400 text-[15px] font-semibold"
+                      >
+                        Löschen
+                      </button>
+                    </div>
+                  </article>
+                ))
+              ))}
+
+            {listTab === 'erledigt' &&
+              (doneOrders.length === 0 ? (
+                <p className="py-8 px-4 text-center text-base text-slate-400 border border-dashed border-slate-700 rounded-2xl">
+                  Noch nichts erledigt.
+                </p>
+              ) : (
+                doneOrders.map((o) => (
+                  <article
+                    key={o.no}
+                    className="anim-card-enter bg-slate-800/50 border border-slate-800 rounded-2xl px-4 py-3.5 flex flex-col gap-2"
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[32px] font-extrabold leading-none text-slate-400 tabular-nums">#{o.no}</span>
+                      <span className="text-sm text-slate-400">fertig um {o.doneAt}</span>
+                    </div>
+                    {lines(o.burgers).map((l) => (
+                      <p key={l.text} className="text-[15px] text-slate-300">
+                        {l.qty} {l.text}
+                      </p>
+                    ))}
+                    <button
+                      onClick={() => bringBack(o.no)}
+                      className="press self-start min-h-[44px] px-3.5 rounded-xl border border-slate-600 text-slate-200 text-[15px] font-semibold"
+                    >
+                      Zurückholen
+                    </button>
+                  </article>
+                ))
+              ))}
+
+            <button
+              onClick={() => setConfirm({ kind: 'reset' })}
+              className="press mt-3 min-h-[48px] rounded-2xl border border-red-900 text-red-400 text-[15px] font-semibold"
+            >
+              Neuer Tag – alles löschen
+            </button>
+          </div>
+        </main>
+      )}
+
+      {/* Tab bar */}
+      <nav
+        className="shrink-0 grid grid-cols-2 bg-[#0b1222] border-t border-slate-800"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        {(
+          [
+            ['neu', 'Neue Bestellung', PlusCircle],
+            ['liste', `Liste (${openOrders.length} offen)`, List],
+          ] as const
+        ).map(([k, label, Icon]) => (
+          <button
+            key={k}
+            onClick={() => setTab(k)}
+            className={cn(
+              'press h-[68px] border-t-[3px] flex flex-col items-center justify-center gap-1 text-sm font-semibold',
+              tab === k ? 'border-green-400 text-green-400' : 'border-transparent text-slate-400',
+            )}
+          >
+            <Icon className="w-[22px] h-[22px]" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {/* Toast */}
+      {toast && (
+        <div
+          key={toast.id}
+          className="anim-slide-in-up fixed left-3 right-3 z-30 mx-auto max-w-[calc(32rem-24px)] min-h-[52px] pl-4 pr-1.5 py-1.5 rounded-2xl bg-slate-100 text-slate-900 flex items-center justify-between gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
+          style={{ bottom: `calc(${tab === 'neu' ? 164 : 80}px + env(safe-area-inset-bottom))` }}
+          role="status"
+        >
+          <span className="text-[15px] font-semibold">{toast.text}</span>
+          {toast.undo && (
+            <button
+              onClick={() => {
+                toast.undo?.();
+                setToast(null);
+              }}
+              className="press shrink-0 min-h-[44px] px-3.5 rounded-xl border border-slate-900 text-[15px] font-bold"
+            >
+              Rückgängig
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Saved: the number, big */}
+      {savedOrder && (
+        <div className="anim-fade-in fixed inset-0 z-40 bg-[#052e16] overflow-y-auto">
+          <div
+            className="min-h-full max-w-lg mx-auto px-6 py-8 flex flex-col items-center justify-center gap-3.5 text-center"
+            style={{ paddingTop: 'max(32px, env(safe-area-inset-top))', paddingBottom: 'max(32px, env(safe-area-inset-bottom))' }}
+          >
+            <div className="anim-bounce-once w-16 h-16 rounded-full bg-green-500 flex items-center justify-center">
+              <Check className="w-9 h-9 text-white" strokeWidth={3} />
+            </div>
+            <p className="text-xl font-semibold text-green-200">Gespeichert – Bestellnummer</p>
+            <p
+              className={cn(
+                'anim-pop-in font-extrabold leading-none tracking-tighter tabular-nums',
+                savedOrder.no >= 100 ? 'text-[112px]' : 'text-[150px]',
+              )}
+            >
+              #{savedOrder.no}
+            </p>
+            <div className="flex flex-col gap-1">
+              {lines(savedOrder.burgers).map((l) => (
+                <p key={l.text} className="text-[17px]">
+                  {l.qty} {l.text}
+                </p>
+              ))}
+            </div>
+            {savedOrder.note && <p className="text-[15px] text-amber-300">Notiz: {savedOrder.note}</p>}
+            <p className="text-[15px] text-green-200">Sag dem Kunden diese Nummer.</p>
+            <div className="w-full flex flex-col gap-2.5 mt-3">
+              <button
+                onClick={() => setSaved(null)}
+                className="press h-[60px] rounded-2xl bg-white text-[#052e16] text-[19px] font-bold"
+              >
+                Nächste Bestellung
+              </button>
+              <button
+                onClick={() => {
+                  setSaved(null);
+                  setTab('liste');
+                  setListTab('offen');
+                }}
+                className="press h-[52px] rounded-2xl border border-green-300 text-green-100 text-base font-semibold"
+              >
+                Zur Liste
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation sheet */}
+      {confirm && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-end">
+          <div className="anim-fade-in modal-backdrop absolute inset-0 bg-black/70" onClick={() => setConfirm(null)} />
+          <div
+            className="anim-slide-up relative w-full max-w-lg mx-auto bg-slate-800 border-t border-slate-700 rounded-t-3xl px-4 pt-5 flex flex-col gap-3"
+            style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <h2 className="text-xl font-bold">
+              {confirm.kind === 'del' ? `Bestellung #${confirm.no} löschen?` : 'Neuer Tag?'}
+            </h2>
+            <p className="text-[15px] leading-relaxed text-slate-300">
+              {confirm.kind === 'del'
+                ? 'Die Bestellung verschwindet aus der Liste.'
+                : 'Alle Bestellungen werden gelöscht. Die Nummern starten wieder bei #1.'}
+            </p>
+            <div className="grid grid-cols-2 gap-2 mt-1">
+              <button
+                onClick={() => setConfirm(null)}
+                className="press min-h-[52px] rounded-2xl border border-slate-600 text-slate-200 text-base font-semibold"
+              >
+                Abbrechen
+              </button>
+              <button
+                onClick={() => (confirm.kind === 'del' ? deleteOrder(confirm.no) : resetDay())}
+                className="press min-h-[52px] rounded-2xl bg-red-700 text-white text-base font-bold"
+              >
+                {confirm.kind === 'del' ? 'Löschen' : 'Alles löschen'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
