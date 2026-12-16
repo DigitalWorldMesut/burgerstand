@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Check, List, PlusCircle } from 'lucide-react';
+import { Check, List, PlusCircle, ShoppingCart } from 'lucide-react';
 import {
   Burger, Data, Order, GROUPS, TOPPINGS,
-  emptyDraft, lines, load, normalize, nowTime, save,
+  describe, emptyDraft, lines, load, normalize, nowTime, save,
 } from './store';
 
 type Tab = 'neu' | 'liste';
@@ -22,6 +22,9 @@ export default function App() {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [highlight, setHighlight] = useState<number | null>(null);
   const [storageOk, setStorageOk] = useState(true);
+  const [added, setAdded] = useState(0); // time of the last "Hinzufügen": the button briefly confirms it
+  const [nudge, setNudge] = useState(0); // time of a save attempt without "Hinzufügen": the button shakes
+  const [cartItem, setCartItem] = useState<number | null>(null); // burger from the cart shown in the sheet
 
   // Every change is written to the phone at once
   useEffect(() => {
@@ -35,14 +38,22 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(0), 1200);
+    return () => clearTimeout(t);
+  }, [added]);
+
+  useEffect(() => {
     if (highlight == null) return;
     const t = setTimeout(() => setHighlight(null), 1700);
     return () => clearTimeout(t);
   }, [highlight]);
 
   const { draft, orders, nextNo } = data;
-  const active = Math.min(draft.active, draft.burgers.length - 1);
-  const cur = draft.burgers[active] ?? [];
+  const cur = draft.current;
+  const cart = draft.cart;
+  // Saving needs at least one burger in the cart and nothing chosen that was not added yet
+  const canSave = cart.length > 0 && cur.length === 0;
   const allSel = cur.length === TOPPINGS.length;
   const openOrders = orders.filter((o) => !o.done);
   const doneOrders = orders.filter((o) => o.done).slice().reverse();
@@ -50,34 +61,35 @@ export default function App() {
 
   const showToast = (text: string, undo?: () => void) => setToast({ id: Date.now(), text, undo });
 
-  const setCurrent = (b: Burger) =>
-    setData((d) => ({
-      ...d,
-      draft: { ...d.draft, burgers: d.draft.burgers.map((x, i) => (i === active ? normalize(b) : x)) },
-    }));
+  const setCurrent = (b: Burger) => setData((d) => ({ ...d, draft: { ...d.draft, current: normalize(b) } }));
 
   const toggle = (id: string) => setCurrent(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
   const toggleAll = () => setCurrent(allSel ? [] : TOPPINGS.map((t) => t.id));
 
-  const addBurger = (copy: boolean) =>
-    setData((d) => ({
-      ...d,
-      draft: { ...d.draft, burgers: [...d.draft.burgers, copy ? [...cur] : []], active: d.draft.burgers.length },
-    }));
+  const addToCart = () => {
+    setData((d) => ({ ...d, draft: { ...d.draft, cart: [...d.draft.cart, normalize(d.draft.current)], current: [] } }));
+    setAdded(Date.now());
+  };
 
-  const removeBurger = (i: number) =>
-    setData((d) => {
-      const burgers = d.draft.burgers.filter((_, j) => j !== i);
-      const a = active > i ? active - 1 : active;
-      return { ...d, draft: { ...d.draft, burgers, active: Math.max(0, Math.min(a, burgers.length - 1)) } };
-    });
-
-  const openBurger = (i: number) => setData((d) => ({ ...d, draft: { ...d.draft, active: i } }));
+  const removeFromCart = (i: number) => {
+    const gone = cart[i];
+    setCartItem(null);
+    if (!gone) return;
+    setData((d) => ({ ...d, draft: { ...d.draft, cart: d.draft.cart.filter((_, j) => j !== i) } }));
+    showToast(`Burger ${i + 1} entfernt`, () =>
+      setData((d) => ({ ...d, draft: { ...d.draft, cart: [...d.draft.cart.slice(0, i), gone, ...d.draft.cart.slice(i)] } })),
+    );
+  };
 
   const setNote = (note: string) => setData((d) => ({ ...d, draft: { ...d.draft, note } }));
 
   const saveOrder = () => {
-    const burgers = draft.burgers.map(normalize);
+    if (!canSave) {
+      setNudge(Date.now());
+      showToast('Erst „Hinzufügen“ drücken');
+      return;
+    }
+    const burgers = cart.map(normalize);
     const note = draft.note.trim();
     if (editing != null) {
       setData((d) => ({
@@ -129,7 +141,7 @@ export default function App() {
   const editOrder = (o: Order) => {
     setData((d) => ({
       ...d,
-      draft: { burgers: o.burgers.map((b) => [...b]), active: o.burgers.length - 1, note: o.note, editing: o.no },
+      draft: { cart: o.burgers.map((b) => [...b]), current: [], note: o.note, editing: o.no },
     }));
     setToast(null);
     setTab('neu');
@@ -194,102 +206,85 @@ export default function App() {
         <>
           <main className="flex-1 min-h-0 overflow-y-auto">
             <div key="neu" className="anim-fade-in p-3 flex flex-col gap-2.5">
-              {draft.burgers.map((b, i) =>
-                i === active ? (
-                  <section
-                    key={`active-${i}`}
-                    className="anim-fade-in-scale bg-slate-800 border border-slate-700 rounded-2xl p-3 flex flex-col gap-2.5"
-                  >
-                    {/* Burger numbers sit in this row, so adding a burger never pushes the toppings down */}
-                    <div className="flex items-center justify-between gap-2 min-h-[44px]">
-                      {draft.burgers.length === 1 ? (
-                        <h2 className="text-[17px] font-bold">Burger 1</h2>
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <h2 className="text-[17px] font-bold mr-0.5">Burger</h2>
-                          {draft.burgers.map((_, j) => (
-                            <button
-                              key={j}
-                              onClick={() => openBurger(j)}
-                              aria-pressed={j === i}
-                              aria-label={`Burger ${j + 1}`}
-                              className={cn(
-                                'press w-11 h-11 rounded-xl border-2 text-[17px] font-bold tabular-nums',
-                                j === i ? 'bg-green-600/20 border-green-500 text-green-400' : 'bg-slate-700/60 border-slate-600 text-slate-200',
-                              )}
-                            >
-                              {j + 1}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {draft.burgers.length > 1 && (
-                        <button
-                          onClick={() => removeBurger(i)}
-                          aria-label={`Burger ${i + 1} entfernen`}
-                          className="press shrink-0 self-start min-h-[44px] px-3 rounded-xl border border-red-900 text-red-400 text-sm font-semibold"
-                        >
-                          Entfernen
-                        </button>
-                      )}
+              <section className="bg-slate-800 border border-slate-700 rounded-2xl p-3 flex flex-col gap-2.5">
+                {/* Cart: one number per added burger; tap a number to see or remove that burger */}
+                <div className="flex flex-wrap items-center gap-1.5 min-h-[44px]">
+                  <h2 className="text-[17px] font-bold mr-0.5">Warenkorb</h2>
+                  {cart.length === 0 ? (
+                    <span className="text-[15px] text-slate-400">noch leer</span>
+                  ) : (
+                    cart.map((_, j) => (
+                      <button
+                        key={j}
+                        onClick={() => setCartItem(j)}
+                        aria-label={`Burger ${j + 1} ansehen`}
+                        className="anim-pop-in press w-11 h-11 rounded-xl border-2 bg-green-600/20 border-green-500 text-green-400 text-[17px] font-bold tabular-nums"
+                      >
+                        {j + 1}
+                      </button>
+                    ))
+                  )}
+                </div>
+                <button
+                  onClick={toggleAll}
+                  className={cn(
+                    'press w-full min-h-[44px] rounded-xl font-semibold text-[15px] border-2',
+                    allSel
+                      ? 'bg-red-600/20 border-red-500 text-red-400'
+                      : 'bg-green-600/20 border-green-500 text-green-400',
+                  )}
+                >
+                  {allSel ? '✕ Alle abwählen' : '✓ Alle auswählen'}
+                </button>
+                {GROUPS.map((g) => (
+                  <div key={g} className="flex flex-col gap-1.5">
+                    <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{g}</h3>
+                    <div className="grid grid-cols-2 gap-2">
+                      {TOPPINGS.filter((t) => t.group === g).map((t) => {
+                        const sel = cur.includes(t.id);
+                        return (
+                          <button
+                            key={t.id}
+                            onClick={() => toggle(t.id)}
+                            aria-pressed={sel}
+                            className={cn(
+                              'press-tile relative min-h-[54px] px-2 py-1 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5',
+                              sel ? 'bg-green-600/20 border-green-500' : 'bg-slate-700/60 border-slate-600',
+                            )}
+                          >
+                            <span className="text-[24px] leading-none" aria-hidden="true">{t.icon}</span>
+                            <span className="text-[15px] font-semibold leading-tight text-center hyphens-auto break-words max-w-full">{t.name}</span>
+                            {sel && (
+                              <span className="anim-badge-pop absolute top-1.5 right-1.5 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
+                                <Check className="w-3 h-3 text-white" strokeWidth={3.5} />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <button
-                      onClick={toggleAll}
-                      className={cn(
-                        'press w-full min-h-[44px] rounded-xl font-semibold text-[15px] border-2',
-                        allSel
-                          ? 'bg-red-600/20 border-red-500 text-red-400'
-                          : 'bg-green-600/20 border-green-500 text-green-400',
-                      )}
-                    >
-                      {allSel ? '✕ Alle entfernen' : '✓ Alle hinzufügen'}
-                    </button>
-                    {GROUPS.map((g) => (
-                      <div key={g} className="flex flex-col gap-1.5">
-                        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{g}</h3>
-                        <div className="grid grid-cols-2 gap-2">
-                          {TOPPINGS.filter((t) => t.group === g).map((t) => {
-                            const sel = b.includes(t.id);
-                            return (
-                              <button
-                                key={t.id}
-                                onClick={() => toggle(t.id)}
-                                aria-pressed={sel}
-                                className={cn(
-                                  'press-tile relative min-h-[54px] px-2 py-1 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5',
-                                  sel ? 'bg-green-600/20 border-green-500' : 'bg-slate-700/60 border-slate-600',
-                                )}
-                              >
-                                <span className="text-[24px] leading-none" aria-hidden="true">{t.icon}</span>
-                                <span className="text-[15px] font-semibold leading-tight text-center hyphens-auto break-words max-w-full">{t.name}</span>
-                                {sel && (
-                                  <span className="anim-badge-pop absolute top-1.5 right-1.5 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
-                                    <Check className="w-3 h-3 text-white" strokeWidth={3.5} />
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </section>
-                ) : null,
-              )}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => addBurger(false)}
-                  className="press min-h-[48px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
-                >
-                  + Weiterer Burger
-                </button>
-                <button
-                  onClick={() => addBurger(true)}
-                  className="press min-h-[48px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
-                >
-                  Gleicher nochmal
-                </button>
-              </div>
+                  </div>
+                ))}
+              </section>
+              <button
+                key={nudge}
+                onClick={addToCart}
+                className={cn(
+                  'press min-h-[52px] rounded-2xl text-[17px] font-bold flex items-center justify-center gap-2',
+                  nudge ? 'anim-shake' : '',
+                  added ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-900',
+                )}
+              >
+                {added ? (
+                  <>
+                    <Check className="w-5 h-5" strokeWidth={3} /> Hinzugefügt
+                  </>
+                ) : (
+                  <>
+                    <ShoppingCart className="w-5 h-5" strokeWidth={2.4} /> Hinzufügen
+                  </>
+                )}
+              </button>
               <label className="flex flex-col gap-1 text-sm text-slate-300">
                 Notiz (optional)
                 <input
@@ -306,9 +301,13 @@ export default function App() {
           <div className="shrink-0 px-3 py-2.5 border-t border-slate-800 bg-slate-900">
             <button
               onClick={saveOrder}
-              className="press w-full h-[56px] rounded-2xl bg-green-600 hover:bg-green-700 text-white text-xl font-bold"
+              className={cn(
+                'press w-full h-[56px] rounded-2xl text-xl font-bold',
+                canSave ? 'bg-green-600 hover:bg-green-700 text-white' : 'bg-slate-700 text-slate-400',
+              )}
             >
-              {editing != null ? 'Änderung speichern' : 'Speichern'} · {draft.burgers.length} Burger
+              {editing != null ? 'Änderung speichern' : 'Speichern'} ·{' '}
+              <span key={cart.length} className="anim-badge-pop inline-block tabular-nums">{cart.length}</span> Burger
             </button>
           </div>
         </>
@@ -522,6 +521,36 @@ export default function App() {
                 className="press h-[52px] rounded-2xl border border-green-300 text-green-100 text-base font-semibold"
               >
                 Zur Liste
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Burger from the cart */}
+      {cartItem != null && cart[cartItem] && (
+        <div className="fixed inset-0 z-50 flex flex-col justify-end">
+          <div className="anim-fade-in modal-backdrop absolute inset-0 bg-black/70" onClick={() => setCartItem(null)} />
+          <div
+            className="anim-slide-up relative w-full max-w-lg mx-auto bg-slate-800 border-t border-slate-700 rounded-t-3xl px-4 pt-5 flex flex-col gap-3"
+            style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <h2 className="text-xl font-bold">Burger {cartItem + 1}</h2>
+            <p className="text-[17px] leading-relaxed text-slate-200">{describe(cart[cartItem])}</p>
+            <div className="grid grid-cols-2 gap-2 mt-1">
+              <button
+                onClick={() => setCartItem(null)}
+                className="press min-h-[52px] rounded-2xl border border-slate-600 text-slate-200 text-base font-semibold"
+              >
+                Schließen
+              </button>
+              <button
+                onClick={() => removeFromCart(cartItem)}
+                className="press min-h-[52px] rounded-2xl bg-red-700 text-white text-base font-bold"
+              >
+                Entfernen
               </button>
             </div>
           </div>
