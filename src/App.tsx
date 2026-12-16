@@ -163,7 +163,7 @@ export default function App() {
     <div className="h-full flex flex-col max-w-lg mx-auto relative">
       {/* Header */}
       <header className="shrink-0 border-b border-slate-800" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-        <div className="min-h-[60px] px-4 py-2 flex items-center justify-between gap-3">
+        <div className="min-h-[52px] px-4 py-1.5 flex items-center justify-between gap-3">
           <h1 className="text-xl font-bold leading-tight min-w-0 break-words">
             {tab === 'liste' ? 'Bestellungen' : editing != null ? `Bestellung #${editing} ändern` : 'Neue Bestellung'}
           </h1>
@@ -193,12 +193,12 @@ export default function App() {
       {tab === 'neu' && (
         <>
           <main className="flex-1 min-h-0 overflow-y-auto">
-            <div key="neu" className="anim-fade-in p-4 flex flex-col gap-3">
+            <div key="neu" className="anim-fade-in p-3 flex flex-col gap-2.5">
               {draft.burgers.map((b, i) =>
                 i === active ? (
                   <section
                     key={`active-${i}`}
-                    className="anim-fade-in-scale bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3"
+                    className="anim-fade-in-scale bg-slate-800 border border-slate-700 rounded-2xl p-3 flex flex-col gap-2.5"
                   >
                     <div className="flex items-center justify-between gap-2 min-h-[28px]">
                       <h2 className="text-[17px] font-bold">Burger {i + 1}</h2>
@@ -214,7 +214,7 @@ export default function App() {
                     <button
                       onClick={toggleAll}
                       className={cn(
-                        'press w-full min-h-[48px] rounded-xl font-semibold text-[15px] border-2',
+                        'press w-full min-h-[44px] rounded-xl font-semibold text-[15px] border-2',
                         allSel
                           ? 'bg-red-600/20 border-red-500 text-red-400'
                           : 'bg-green-600/20 border-green-500 text-green-400',
@@ -223,7 +223,7 @@ export default function App() {
                       {allSel ? '✕ Alle entfernen' : '✓ Alle hinzufügen'}
                     </button>
                     {GROUPS.map((g) => (
-                      <div key={g} className="flex flex-col gap-2">
+                      <div key={g} className="flex flex-col gap-1.5">
                         <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{g}</h3>
                         <div className="grid grid-cols-2 gap-2">
                           {TOPPINGS.filter((t) => t.group === g).map((t) => {
@@ -234,11 +234,11 @@ export default function App() {
                                 onClick={() => toggle(t.id)}
                                 aria-pressed={sel}
                                 className={cn(
-                                  'press-tile relative min-h-[76px] p-2.5 rounded-xl border-2 flex flex-col items-center justify-center gap-1',
+                                  'press-tile relative min-h-[54px] px-2 py-1 rounded-xl border-2 flex flex-col items-center justify-center gap-0.5',
                                   sel ? 'bg-green-600/20 border-green-500' : 'bg-slate-700/60 border-slate-600',
                                 )}
                               >
-                                <span className="text-[28px] leading-none" aria-hidden="true">{t.icon}</span>
+                                <span className="text-[24px] leading-none" aria-hidden="true">{t.icon}</span>
                                 <span className="text-[15px] font-semibold leading-tight text-center hyphens-auto break-words max-w-full">{t.name}</span>
                                 {sel && (
                                   <span className="anim-badge-pop absolute top-1.5 right-1.5 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
@@ -274,18 +274,18 @@ export default function App() {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => addBurger(false)}
-                  className="press min-h-[52px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
+                  className="press min-h-[48px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
                 >
                   + Weiterer Burger
                 </button>
                 <button
                   onClick={() => addBurger(true)}
-                  className="press min-h-[52px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
+                  className="press min-h-[48px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
                 >
                   Gleicher nochmal
                 </button>
               </div>
-              <label className="flex flex-col gap-1.5 text-sm text-slate-300">
+              <label className="flex flex-col gap-1 text-sm text-slate-300">
                 Notiz (optional)
                 <input
                   value={draft.note}
@@ -293,15 +293,15 @@ export default function App() {
                   placeholder="z. B. roter Pulli"
                   enterKeyHint="done"
                   onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                  className="min-h-[48px] px-3.5 rounded-xl border border-slate-600 bg-slate-800 text-white text-base placeholder:text-slate-500 outline-none focus:border-green-500"
+                  className="min-h-[44px] px-3.5 rounded-xl border border-slate-600 bg-slate-800 text-white text-base placeholder:text-slate-500 outline-none focus:border-green-500"
                 />
               </label>
             </div>
           </main>
-          <div className="shrink-0 px-4 py-3 border-t border-slate-800 bg-slate-900">
+          <div className="shrink-0 px-3 py-2.5 border-t border-slate-800 bg-slate-900">
             <button
               onClick={saveOrder}
-              className="press w-full h-[60px] rounded-2xl bg-green-600 hover:bg-green-700 text-white text-xl font-bold"
+              className="press w-full h-[56px] rounded-2xl bg-green-600 hover:bg-green-700 text-white text-xl font-bold"
             >
               {editing != null ? 'Änderung speichern' : 'Speichern'} · {draft.burgers.length} Burger
             </button>
@@ -455,7 +455,7 @@ export default function App() {
         <div
           key={toast.id}
           className="anim-slide-in-up fixed left-3 right-3 z-30 mx-auto max-w-[calc(32rem-24px)] min-h-[52px] pl-4 pr-1.5 py-1.5 rounded-2xl bg-slate-100 text-slate-900 flex items-center justify-between gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
-          style={{ bottom: `calc(${tab === 'neu' ? 164 : 80}px + env(safe-area-inset-bottom))` }}
+          style={{ bottom: `calc(${tab === 'neu' ? 164 : 80}px + env(safe-area-inset-bottom) - var(--app-gap, 0px))` }}
           role="status"
         >
           <span className="text-[15px] font-semibold">{toast.text}</span>
