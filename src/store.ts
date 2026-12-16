@@ -12,13 +12,11 @@ export const TOPPINGS: Topping[] = [
   { id: 'cheddar', name: 'Cheddar', icon: '🧀', group: 'Käse' },
   { id: 'salat', name: 'Salat', icon: '🥬', group: 'Gemüse' },
   { id: 'jalapenos', name: 'Jalapeños', icon: '🌶️', group: 'Gemüse' },
-  { id: 'gurken', name: 'Gewürzgurken', icon: '🥒', group: 'Gemüse' },
+  { id: 'gurken', name: 'Gurken', icon: '🥒', group: 'Gemüse' },
   { id: 'zwiebeln', name: 'Zwiebeln', icon: '🧅', group: 'Gemüse' },
   { id: 'sosse', name: 'Burgersoße', icon: '🥣', group: 'Saucen' },
   { id: 'ketchup', name: 'Ketchup', icon: '🍅', group: 'Saucen' },
 ];
-
-export const GROUPS = ['Käse', 'Gemüse', 'Saucen'];
 
 /** One burger = the ids of its toppings, always in TOPPINGS order (so equal burgers compare equal). */
 export type Burger = string[];

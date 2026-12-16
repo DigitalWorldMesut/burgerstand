@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Check, List, PlusCircle, X } from 'lucide-react';
+import { Check, List, PlusCircle, Trash2 } from 'lucide-react';
 import {
-  Burger, Data, Order, GROUPS, TOPPINGS,
+  Burger, Data, Order, TOPPINGS,
   describe, emptyDraft, lines, load, normalize, nowTime, save,
 } from './store';
 
@@ -42,6 +42,10 @@ export default function App() {
 
   const { draft, orders, nextNo } = data;
   const active = Math.min(draft.active, draft.burgers.length - 1);
+
+  useEffect(() => {
+    document.getElementById(`burger-${active}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [active, draft.burgers.length]);
   const cur = draft.burgers[active] ?? [];
   const allSel = cur.length === TOPPINGS.length;
   const openOrders = orders.filter((o) => !o.done);
@@ -160,11 +164,11 @@ export default function App() {
   const savedOrder = saved == null ? null : orders.find((o) => o.no === saved) ?? null;
 
   return (
-    <div className="h-full flex flex-col max-w-lg mx-auto relative">
+    <div className="app-h flex flex-col max-w-lg mx-auto relative">
       {/* Header */}
       <header className="shrink-0 border-b border-slate-800" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-        <div className="min-h-[60px] px-4 py-2 flex items-center justify-between gap-3">
-          <h1 className="text-xl font-bold leading-tight min-w-0 break-words">
+        <div className="min-h-[52px] px-4 py-1.5 flex items-center justify-between gap-3">
+          <h1 className="text-lg font-bold leading-tight min-w-0 break-words">
             {tab === 'liste' ? 'Bestellungen' : editing != null ? `Bestellung #${editing} ändern` : 'Neue Bestellung'}
           </h1>
           {tab === 'neu' && editing == null && (
@@ -193,115 +197,111 @@ export default function App() {
       {tab === 'neu' && (
         <>
           <main className="flex-1 min-h-0 overflow-y-auto">
-            <div key="neu" className="anim-fade-in p-4 flex flex-col gap-3">
-              {draft.burgers.map((b, i) =>
-                i === active ? (
-                  <section
-                    key={`active-${i}`}
-                    className="anim-fade-in-scale bg-slate-800 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3"
-                  >
-                    <div className="flex items-center justify-between gap-2 min-h-[28px]">
-                      <h2 className="text-[17px] font-bold">Burger {i + 1}</h2>
-                      {draft.burgers.length > 1 && (
-                        <button
-                          onClick={() => removeBurger(i)}
-                          className="press min-h-[44px] px-3 rounded-xl border border-red-900 text-red-400 text-sm font-semibold"
-                        >
-                          Burger entfernen
-                        </button>
-                      )}
-                    </div>
+            {/* Fills the screen without scrolling: the topping grid takes the height that is left */}
+            <div key="neu" className="anim-fade-in min-h-full p-3 flex flex-col gap-2.5">
+              {/* The burgers of this order side by side, so the page does not grow with more burgers */}
+              <div className="shrink-0 flex gap-2">
+                <div className="flex-1 min-w-0 flex gap-2 overflow-x-auto">
+                  {draft.burgers.map((b, i) => (
                     <button
-                      onClick={toggleAll}
-                      className={cn(
-                        'press w-full min-h-[48px] rounded-xl font-semibold text-[15px] border-2',
-                        allSel
-                          ? 'bg-red-600/20 border-red-500 text-red-400'
-                          : 'bg-green-600/20 border-green-500 text-green-400',
-                      )}
-                    >
-                      {allSel ? '✕ Alle entfernen' : '✓ Alle hinzufügen'}
-                    </button>
-                    {GROUPS.map((g) => (
-                      <div key={g} className="flex flex-col gap-2">
-                        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{g}</h3>
-                        <div className="grid grid-cols-2 gap-2">
-                          {TOPPINGS.filter((t) => t.group === g).map((t) => {
-                            const sel = b.includes(t.id);
-                            return (
-                              <button
-                                key={t.id}
-                                onClick={() => toggle(t.id)}
-                                aria-pressed={sel}
-                                className={cn(
-                                  'press-tile relative min-h-[76px] p-2.5 rounded-xl border-2 flex flex-col items-center justify-center gap-1',
-                                  sel ? 'bg-green-600/20 border-green-500' : 'bg-slate-700/60 border-slate-600',
-                                )}
-                              >
-                                <span className="text-[28px] leading-none" aria-hidden="true">{t.icon}</span>
-                                <span className="text-[15px] font-semibold leading-tight text-center hyphens-auto break-words max-w-full">{t.name}</span>
-                                {sel && (
-                                  <span className="anim-badge-pop absolute top-1.5 right-1.5 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
-                                    <Check className="w-3 h-3 text-white" strokeWidth={3.5} />
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </section>
-                ) : (
-                  <div key={`row-${i}`} className="flex gap-2">
-                    <button
+                      key={i}
+                      id={`burger-${i}`}
                       onClick={() => openBurger(i)}
-                      className="press flex-1 min-w-0 min-h-[56px] px-3.5 py-2 rounded-2xl border border-slate-700 bg-slate-800 text-left flex flex-col gap-0.5"
+                      aria-pressed={i === active}
+                      className={cn(
+                        'press shrink-0 max-w-[170px] min-h-[48px] px-3 py-1 rounded-xl border-2 text-left flex flex-col justify-center',
+                        i === active ? 'bg-green-600/20 border-green-500' : 'bg-slate-800 border-slate-700',
+                      )}
                     >
-                      <span className="text-[13px] text-slate-400">Burger {i + 1} · antippen zum Ändern</span>
-                      <span className="text-[15px] font-semibold">{describe(b)}</span>
+                      <span className="text-[13px] font-bold leading-tight">Burger {i + 1}</span>
+                      <span className="block text-[13px] leading-tight text-slate-300 truncate">{describe(b)}</span>
                     </button>
-                    <button
-                      onClick={() => removeBurger(i)}
-                      aria-label={`Burger ${i + 1} entfernen`}
-                      className="press w-14 shrink-0 rounded-2xl border border-red-900 text-red-400 flex items-center justify-center"
-                    >
-                      <X className="w-5 h-5" strokeWidth={2.4} />
-                    </button>
-                  </div>
-                ),
-              )}
-              <div className="grid grid-cols-2 gap-2">
+                  ))}
+                </div>
+                {draft.burgers.length > 1 && (
+                  <button
+                    onClick={() => removeBurger(active)}
+                    aria-label={`Burger ${active + 1} entfernen`}
+                    className="press shrink-0 w-12 min-h-[48px] rounded-xl border-2 border-red-900 text-red-400 flex items-center justify-center"
+                  >
+                    <Trash2 className="w-5 h-5" />
+                  </button>
+                )}
+              </div>
+
+              <section
+                key={`active-${active}`}
+                className="anim-fade-in-scale flex-1 flex flex-col bg-slate-800 border border-slate-700 rounded-2xl p-2.5"
+              >
+                <div
+                  className="flex-1 grid grid-cols-3 gap-2 max-h-[440px]"
+                  style={{ gridTemplateRows: 'repeat(3, minmax(68px, 1fr))' }}
+                >
+                  {TOPPINGS.map((t) => {
+                    const sel = cur.includes(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => toggle(t.id)}
+                        aria-pressed={sel}
+                        className={cn(
+                          'press-tile relative p-1.5 rounded-xl border-2 flex flex-col items-center justify-center gap-1',
+                          sel ? 'bg-green-600/20 border-green-500' : 'bg-slate-700/60 border-slate-600',
+                        )}
+                      >
+                        <span className="text-[32px] leading-none" aria-hidden="true">{t.icon}</span>
+                        <span className="text-[15px] font-semibold leading-tight text-center hyphens-auto break-words max-w-full">{t.name}</span>
+                        {sel && (
+                          <span className="anim-badge-pop absolute top-1.5 right-1.5 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center">
+                            <Check className="w-3 h-3 text-white" strokeWidth={3.5} />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                  <button
+                    onClick={toggleAll}
+                    className={cn(
+                      'press-tile col-span-2 rounded-xl font-semibold text-[15px] border-2',
+                      allSel
+                        ? 'bg-red-600/20 border-red-500 text-red-400'
+                        : 'bg-green-600/20 border-green-500 text-green-400',
+                    )}
+                  >
+                    {allSel ? '✕ Alle entfernen' : '✓ Alle hinzufügen'}
+                  </button>
+                </div>
+              </section>
+
+              <div className="shrink-0 grid grid-cols-2 gap-2">
                 <button
                   onClick={() => addBurger(false)}
-                  className="press min-h-[52px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
+                  className="press min-h-[48px] rounded-xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
                 >
                   + Weiterer Burger
                 </button>
                 <button
                   onClick={() => addBurger(true)}
-                  className="press min-h-[52px] rounded-2xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
+                  className="press min-h-[48px] rounded-xl border border-slate-600 bg-slate-800 text-slate-200 text-[15px] font-semibold"
                 >
                   Gleicher nochmal
                 </button>
               </div>
-              <label className="flex flex-col gap-1.5 text-sm text-slate-300">
-                Notiz (optional)
-                <input
-                  value={draft.note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="z. B. roter Pulli"
-                  enterKeyHint="done"
-                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-                  className="min-h-[48px] px-3.5 rounded-xl border border-slate-600 bg-slate-800 text-white text-base placeholder:text-slate-500 outline-none focus:border-green-500"
-                />
-              </label>
+              <input
+                value={draft.note}
+                onChange={(e) => setNote(e.target.value)}
+                aria-label="Notiz"
+                placeholder="Notiz (optional), z. B. roter Pulli"
+                enterKeyHint="done"
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                className="shrink-0 min-h-[46px] px-3.5 rounded-xl border border-slate-600 bg-slate-800 text-white text-base placeholder:text-slate-500 outline-none focus:border-green-500"
+              />
             </div>
           </main>
-          <div className="shrink-0 px-4 py-3 border-t border-slate-800 bg-slate-900">
+          <div className="shrink-0 px-3 py-2.5 border-t border-slate-800 bg-slate-900">
             <button
               onClick={saveOrder}
-              className="press w-full h-[60px] rounded-2xl bg-green-600 hover:bg-green-700 text-white text-xl font-bold"
+              className="press w-full h-[56px] rounded-2xl bg-green-600 hover:bg-green-700 text-white text-xl font-bold"
             >
               {editing != null ? 'Änderung speichern' : 'Speichern'} · {draft.burgers.length} Burger
             </button>
@@ -440,11 +440,11 @@ export default function App() {
             key={k}
             onClick={() => setTab(k)}
             className={cn(
-              'press h-[68px] border-t-[3px] flex flex-col items-center justify-center gap-1 text-sm font-semibold',
+              'press h-[56px] border-t-[3px] flex flex-col items-center justify-center gap-0.5 text-[13px] font-semibold',
               tab === k ? 'border-green-400 text-green-400' : 'border-transparent text-slate-400',
             )}
           >
-            <Icon className="w-[22px] h-[22px]" />
+            <Icon className="w-5 h-5" />
             <span>{label}</span>
           </button>
         ))}
@@ -455,7 +455,7 @@ export default function App() {
         <div
           key={toast.id}
           className="anim-slide-in-up fixed left-3 right-3 z-30 mx-auto max-w-[calc(32rem-24px)] min-h-[52px] pl-4 pr-1.5 py-1.5 rounded-2xl bg-slate-100 text-slate-900 flex items-center justify-between gap-2 shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
-          style={{ bottom: `calc(${tab === 'neu' ? 164 : 80}px + env(safe-area-inset-bottom))` }}
+          style={{ bottom: `calc(${tab === 'neu' ? 146 : 68}px + env(safe-area-inset-bottom))` }}
           role="status"
         >
           <span className="text-[15px] font-semibold">{toast.text}</span>

@@ -10,6 +10,18 @@ body,
   height: 100%;
 }
 
+/* App height from the viewport units, not from 100%: on an iPhone home-screen app with a translucent
+   status bar, 100% comes out short by the status bar's height and leaves an empty strip at the bottom. */
+.app-h {
+  height: 100vh;
+  height: 100dvh;
+}
+
+html,
+body {
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   background: #0f172a;
