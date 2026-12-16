@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Check, List, PlusCircle, ShoppingCart, Trash2 } from 'lucide-react';
+import { ArrowRight, Check, ChefHat, List, PlusCircle, ShoppingCart, Trash2 } from 'lucide-react';
 import {
   Burger, Data, Order, GROUPS, TOPPINGS,
-  emptyDraft, lines, load, normalize, nowTime, save,
+  emptyDraft, groupBurgers, load, normalize, nowTime, save,
 } from './store';
 import { screenInfo } from './screen';
 
@@ -12,6 +12,41 @@ interface Toast { id: number; text: string; undo?: () => void }
 
 function cn(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(' ');
+}
+
+const countBurgers = (os: Order[]) => os.reduce((n, o) => n + o.burgers.length, 0);
+
+/** One kind of burger on an order card: a big count, then each topping in its own frame. */
+function BurgerGroup({ n, burger, muted }: { n: number; burger: Burger; muted?: boolean }) {
+  const chip = 'inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg border-2 text-[15px] font-semibold whitespace-nowrap';
+  return (
+    <div className={cn('flex items-start gap-2.5', muted && 'opacity-60')}>
+      <span
+        className={cn(
+          'shrink-0 min-w-[52px] h-10 px-2 rounded-xl text-[21px] font-extrabold tabular-nums flex items-center justify-center',
+          n > 1 ? 'bg-amber-400 text-slate-900' : 'bg-green-500 text-slate-900',
+        )}
+      >
+        {n}×
+      </span>
+      <div className="flex flex-wrap gap-1.5 min-w-0 pt-0.5">
+        {burger.length === TOPPINGS.length ? (
+          <span className={cn(chip, 'border-green-500 bg-green-600/20 text-green-300')}>
+            <Check className="w-4 h-4" strokeWidth={3} aria-hidden="true" /> Mit allem
+          </span>
+        ) : burger.length === 0 ? (
+          <span className={cn(chip, 'border-dashed border-slate-400 text-slate-200')}>Ohne alles</span>
+        ) : (
+          TOPPINGS.filter((t) => burger.includes(t.id)).map((t) => (
+            <span key={t.id} className={cn(chip, 'border-slate-500 bg-slate-900/40 text-white')}>
+              <span aria-hidden="true">{t.icon}</span>
+              {t.name}
+            </span>
+          ))
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
@@ -372,7 +407,7 @@ export default function App() {
                     listTab === k ? 'bg-slate-700 text-white' : 'text-slate-400',
                   )}
                 >
-                  {k === 'offen' ? `Offen (${openOrders.length})` : `Erledigt (${doneOrders.length})`}
+                  {k === 'offen' ? `Offen (${countBurgers(openOrders)} Burger)` : `Erledigt (${countBurgers(doneOrders)} Burger)`}
                 </button>
               ))}
             </div>
@@ -397,11 +432,9 @@ export default function App() {
                         {o.time} · {o.burgers.length} Burger
                       </span>
                     </div>
-                    <div className="flex flex-col gap-1">
-                      {lines(o.burgers).map((l) => (
-                        <p key={l.text} className="text-base leading-snug">
-                          <b className="text-green-400">{l.qty}</b> {l.text}
-                        </p>
+                    <div className="flex flex-col gap-2">
+                      {groupBurgers(o.burgers).map((g) => (
+                        <BurgerGroup key={g.burger.join(',')} n={g.n} burger={g.burger} />
                       ))}
                     </div>
                     {o.note && (
@@ -449,11 +482,11 @@ export default function App() {
                       <span className="text-[32px] font-extrabold leading-none text-slate-400 tabular-nums">#{o.no}</span>
                       <span className="text-sm text-slate-400">fertig um {o.doneAt}</span>
                     </div>
-                    {lines(o.burgers).map((l) => (
-                      <p key={l.text} className="text-[15px] text-slate-300">
-                        {l.qty} {l.text}
-                      </p>
-                    ))}
+                    <div className="flex flex-col gap-2">
+                      {groupBurgers(o.burgers).map((g) => (
+                        <BurgerGroup key={g.burger.join(',')} n={g.n} burger={g.burger} muted />
+                      ))}
+                    </div>
                     <button
                       onClick={() => bringBack(o.no)}
                       className="press self-start min-h-[44px] px-3.5 rounded-xl border border-slate-600 text-slate-200 text-[15px] font-semibold"
@@ -484,7 +517,7 @@ export default function App() {
         {(
           [
             ['neu', 'Neue Bestellung', PlusCircle],
-            ['liste', `Liste (${openOrders.length} offen)`, List],
+            ['liste', `Liste (${countBurgers(openOrders)} Burger)`, List],
           ] as const
         ).map(([k, label, Icon]) => (
           <button
@@ -543,31 +576,32 @@ export default function App() {
             >
               #{savedOrder.no}
             </p>
-            <div className="flex flex-col gap-1">
-              {lines(savedOrder.burgers).map((l) => (
-                <p key={l.text} className="text-[17px]">
-                  {l.qty} {l.text}
-                </p>
-              ))}
-            </div>
             {savedOrder.note && <p className="text-[15px] text-amber-300">Notiz: {savedOrder.note}</p>}
             <p className="text-[15px] text-green-200">Sag dem Kunden diese Nummer.</p>
             <div className="w-full flex flex-col gap-2.5 mt-3">
-              <button
-                onClick={() => setSaved(null)}
-                className="press h-[60px] rounded-2xl bg-white text-[#052e16] text-[19px] font-bold"
-              >
-                Nächste Bestellung
-              </button>
+              {/* To the list = to the preparation: the eye-catching way out */}
               <button
                 onClick={() => {
                   setSaved(null);
                   setTab('liste');
                   setListTab('offen');
                 }}
-                className="press h-[52px] rounded-2xl border border-green-300 text-green-100 text-base font-semibold"
+                className="press min-h-[72px] pl-4 pr-3 py-2 rounded-2xl bg-amber-400 text-slate-900 flex items-center gap-3 text-left shadow-[0_8px_24px_rgba(0,0,0,0.35)]"
               >
-                Zur Liste
+                <ChefHat className="w-8 h-8 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                <span className="flex-1 min-w-0 flex flex-col">
+                  <span className="text-[21px] font-extrabold leading-tight">Zur Liste</span>
+                  <span className="text-[15px] font-semibold leading-tight opacity-80">weiter zur Zubereitung</span>
+                </span>
+                <span className="shrink-0 w-11 h-11 rounded-full bg-slate-900 text-amber-300 flex items-center justify-center">
+                  <ArrowRight className="anim-nudge w-6 h-6" strokeWidth={3} aria-hidden="true" />
+                </span>
+              </button>
+              <button
+                onClick={() => setSaved(null)}
+                className="press min-h-[56px] rounded-2xl border-2 border-white/70 text-white text-[17px] font-bold flex items-center justify-center gap-2"
+              >
+                <PlusCircle className="w-5 h-5" strokeWidth={2.4} aria-hidden="true" /> Nächste Bestellung
               </button>
             </div>
           </div>

@@ -108,22 +108,17 @@ export function save(d: Data): boolean {
   }
 }
 
-export function describe(b: Burger): string {
-  if (b.length === 0) return 'ohne alles';
-  if (b.length === TOPPINGS.length) return 'mit allem';
-  return TOPPINGS.filter((t) => b.includes(t.id)).map((t) => t.name).join(', ');
-}
-
-/** Equal burgers of one order grouped: "2×  Salat, Ketchup". */
-export function lines(bs: Burger[]): { qty: string; text: string }[] {
-  const m: { text: string; n: number }[] = [];
+/** Equal burgers of one order grouped, in order of first appearance. */
+export function groupBurgers(bs: Burger[]): { n: number; burger: Burger }[] {
+  const m: { key: string; n: number; burger: Burger }[] = [];
   for (const b of bs) {
-    const text = describe(b);
-    const hit = m.find((x) => x.text === text);
+    const burger = normalize(b);
+    const key = burger.join(',');
+    const hit = m.find((x) => x.key === key);
     if (hit) hit.n++;
-    else m.push({ text, n: 1 });
+    else m.push({ key, n: 1, burger });
   }
-  return m.map((x) => ({ qty: `${x.n}×`, text: x.text }));
+  return m.map(({ n, burger }) => ({ n, burger }));
 }
 
 export function nowTime(): string {

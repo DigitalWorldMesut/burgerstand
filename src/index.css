@@ -105,6 +105,13 @@ button {
 .anim-card-enter { animation: card-enter 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
 .anim-highlight { animation: order-highlight 1.6s ease-out; }
 .anim-shake { animation: shake 0.42s ease-in-out; }
+/* Arrow on "Zur Liste": moves to the right now and then (icon only, the button itself stays pressable) */
+@keyframes nudge {
+  0%, 60%, 100% { transform: translateX(0); }
+  75% { transform: translateX(4px); }
+  90% { transform: translateX(-1px); }
+}
+.anim-nudge { animation: nudge 1.6s ease-in-out infinite; }
 
 .modal-backdrop {
   backdrop-filter: blur(6px);
