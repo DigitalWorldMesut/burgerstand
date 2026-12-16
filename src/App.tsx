@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Check, List, PlusCircle, X } from 'lucide-react';
+import { Check, List, PlusCircle } from 'lucide-react';
 import {
   Burger, Data, Order, GROUPS, TOPPINGS,
-  describe, emptyDraft, lines, load, normalize, nowTime, save,
+  emptyDraft, lines, load, normalize, nowTime, save,
 } from './store';
 
 type Tab = 'neu' | 'liste';
@@ -200,14 +200,36 @@ export default function App() {
                     key={`active-${i}`}
                     className="anim-fade-in-scale bg-slate-800 border border-slate-700 rounded-2xl p-3 flex flex-col gap-2.5"
                   >
-                    <div className="flex items-center justify-between gap-2 min-h-[28px]">
-                      <h2 className="text-[17px] font-bold">Burger {i + 1}</h2>
+                    {/* Burger numbers sit in this row, so adding a burger never pushes the toppings down */}
+                    <div className="flex items-center justify-between gap-2 min-h-[44px]">
+                      {draft.burgers.length === 1 ? (
+                        <h2 className="text-[17px] font-bold">Burger 1</h2>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                          <h2 className="text-[17px] font-bold mr-0.5">Burger</h2>
+                          {draft.burgers.map((_, j) => (
+                            <button
+                              key={j}
+                              onClick={() => openBurger(j)}
+                              aria-pressed={j === i}
+                              aria-label={`Burger ${j + 1}`}
+                              className={cn(
+                                'press w-11 h-11 rounded-xl border-2 text-[17px] font-bold tabular-nums',
+                                j === i ? 'bg-green-600/20 border-green-500 text-green-400' : 'bg-slate-700/60 border-slate-600 text-slate-200',
+                              )}
+                            >
+                              {j + 1}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       {draft.burgers.length > 1 && (
                         <button
                           onClick={() => removeBurger(i)}
-                          className="press min-h-[44px] px-3 rounded-xl border border-red-900 text-red-400 text-sm font-semibold"
+                          aria-label={`Burger ${i + 1} entfernen`}
+                          className="press shrink-0 self-start min-h-[44px] px-3 rounded-xl border border-red-900 text-red-400 text-sm font-semibold"
                         >
-                          Burger entfernen
+                          Entfernen
                         </button>
                       )}
                     </div>
@@ -252,24 +274,7 @@ export default function App() {
                       </div>
                     ))}
                   </section>
-                ) : (
-                  <div key={`row-${i}`} className="flex gap-2">
-                    <button
-                      onClick={() => openBurger(i)}
-                      className="press flex-1 min-w-0 min-h-[56px] px-3.5 py-2 rounded-2xl border border-slate-700 bg-slate-800 text-left flex flex-col gap-0.5"
-                    >
-                      <span className="text-[13px] text-slate-400">Burger {i + 1} · antippen zum Ändern</span>
-                      <span className="text-[15px] font-semibold">{describe(b)}</span>
-                    </button>
-                    <button
-                      onClick={() => removeBurger(i)}
-                      aria-label={`Burger ${i + 1} entfernen`}
-                      className="press w-14 shrink-0 rounded-2xl border border-red-900 text-red-400 flex items-center justify-center"
-                    >
-                      <X className="w-5 h-5" strokeWidth={2.4} />
-                    </button>
-                  </div>
-                ),
+                ) : null,
               )}
               <div className="grid grid-cols-2 gap-2">
                 <button
