@@ -20,6 +20,9 @@ export const TOPPINGS: Topping[] = [
 
 export const GROUPS = ['Käse', 'Gemüse', 'Saucen'];
 
+/** Order of the toppings on the order cards = the order they go on the burger (cheddar always first). */
+export const CARD_ORDER = ['cheddar', 'sosse', 'ketchup', 'gurken', 'jalapenos', 'zwiebeln', 'salat'];
+
 /** One burger = the ids of its toppings, always in TOPPINGS order (so equal burgers compare equal). */
 export type Burger = string[];
 

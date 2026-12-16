@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, ChefHat, List, PlusCircle, ShoppingCart, Trash2 } from 'lucide-react';
 import {
-  Burger, Data, Order, GROUPS, TOPPINGS,
+  Burger, CARD_ORDER, Data, Order, GROUPS, TOPPINGS,
   emptyDraft, groupBurgers, load, normalize, nowTime, save,
 } from './store';
 import { screenInfo } from './screen';
@@ -37,7 +37,7 @@ function BurgerGroup({ n, burger, muted }: { n: number; burger: Burger; muted?: 
         ) : burger.length === 0 ? (
           <span className={cn(chip, 'border-dashed border-slate-400 text-slate-200')}>Ohne alles</span>
         ) : (
-          TOPPINGS.filter((t) => burger.includes(t.id)).map((t) => (
+          CARD_ORDER.filter((id) => burger.includes(id)).map((id) => TOPPINGS.find((t) => t.id === id)!).map((t) => (
             <span key={t.id} className={cn(chip, 'border-slate-500 bg-slate-900/40 text-white')}>
               <span aria-hidden="true">{t.icon}</span>
               {t.name}
@@ -432,9 +432,12 @@ export default function App() {
                         {o.time} · {o.burgers.length} Burger
                       </span>
                     </div>
-                    <div className="flex flex-col gap-2">
+                    {/* One block per kind of burger, separated by a line across the whole card */}
+                    <div className="-mx-4 flex flex-col divide-y-2 divide-slate-500">
                       {groupBurgers(o.burgers).map((g) => (
-                        <BurgerGroup key={g.burger.join(',')} n={g.n} burger={g.burger} />
+                        <div key={g.burger.join(',')} className="px-4 py-3 first:pt-0.5 last:pb-0.5">
+                          <BurgerGroup n={g.n} burger={g.burger} />
+                        </div>
                       ))}
                     </div>
                     {o.note && (
@@ -482,9 +485,11 @@ export default function App() {
                       <span className="text-[32px] font-extrabold leading-none text-slate-400 tabular-nums">#{o.no}</span>
                       <span className="text-sm text-slate-400">fertig um {o.doneAt}</span>
                     </div>
-                    <div className="flex flex-col gap-2">
+                    <div className="-mx-4 flex flex-col divide-y-2 divide-slate-700">
                       {groupBurgers(o.burgers).map((g) => (
-                        <BurgerGroup key={g.burger.join(',')} n={g.n} burger={g.burger} muted />
+                        <div key={g.burger.join(',')} className="px-4 py-3 first:pt-0.5 last:pb-0.5">
+                          <BurgerGroup n={g.n} burger={g.burger} muted />
+                        </div>
                       ))}
                     </div>
                     <button
