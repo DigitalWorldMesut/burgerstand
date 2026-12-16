@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, List, PlusCircle, ShoppingCart } from 'lucide-react';
+import { Check, List, PlusCircle, ShoppingCart, Trash2 } from 'lucide-react';
 import {
   Burger, Data, Order, GROUPS, TOPPINGS,
   emptyDraft, lines, load, normalize, nowTime, save,
@@ -255,14 +255,6 @@ export default function App() {
                       ))
                     )}
                   </div>
-                  {opened && (
-                    <button
-                      onClick={() => removeFromCart(opened.i)}
-                      className="press shrink-0 min-h-[44px] px-3 rounded-xl border border-red-900 text-red-400 text-sm font-semibold"
-                    >
-                      Entfernen
-                    </button>
-                  )}
                 </div>
                 <button
                   onClick={toggleAll}
@@ -301,6 +293,16 @@ export default function App() {
                           </button>
                         );
                       })}
+                      {/* The free cell next to Cheddar: remove the opened burger without shifting anything */}
+                      {g === GROUPS[0] && opened && (
+                        <button
+                          onClick={() => removeFromCart(opened.i)}
+                          className="anim-fade-in-scale press-tile min-h-[54px] px-2 py-1 rounded-xl border-2 border-red-900 bg-red-950/40 text-red-400 flex flex-col items-center justify-center gap-0.5"
+                        >
+                          <Trash2 className="w-6 h-6" strokeWidth={2.2} aria-hidden="true" />
+                          <span className="text-[15px] font-semibold leading-tight text-center">Burger {opened.i + 1} entfernen</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
